@@ -6,10 +6,10 @@
 @endcan
 
 {{-- Evaluation --}}
-@canany(['submit-dean-evaluation', 'submit-self-evaluation', 'submit-peer-evaluation', 'manage-criteria', 'manage-evaluation-periods'])
+@canany(['submit-dean-evaluation', 'submit-self-evaluation', 'submit-peer-evaluation', 'submit-student-evaluation', 'manage-criteria', 'manage-evaluation-periods'])
 <div class="px-3.5 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-widest text-white/50">Evaluation</div>
 @endcanany
-@canany(['submit-dean-evaluation', 'submit-self-evaluation', 'submit-peer-evaluation'])
+@canany(['submit-dean-evaluation', 'submit-self-evaluation', 'submit-peer-evaluation', 'submit-student-evaluation'])
 <a href="{{ route('evaluate.index') }}" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl mb-1 text-sm transition-all duration-200 {{ request()->routeIs('evaluate.*') ? 'bg-white/15 text-white border-l-[3px] border-blue-400 pl-[11px]' : 'text-white/85 hover:bg-white/10 hover:text-white hover:translate-x-1' }}">Evaluations</a>
 @endcanany
 @can('manage-criteria')

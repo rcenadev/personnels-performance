@@ -58,17 +58,19 @@ class EvaluationService
 
     public static function getOpenEvaluationPeriod(): ?EvaluationPeriod
     {
-        return Cache::remember('open_evaluation_period', 60, function () {
+        $id = Cache::remember('open_evaluation_period_id', 60, function () {
             return EvaluationPeriod::where('is_open', true)
                 ->where('start_date', '<=', now())
                 ->where('end_date', '>=', now())
-                ->first();
+                ->value('id');
         });
+
+        return $id ? EvaluationPeriod::find($id) : null;
     }
 
     public static function clearCache(): void
     {
-        Cache::forget('open_evaluation_period');
+        Cache::forget('open_evaluation_period_id');
     }
 
     public static function isEvaluationOpen(): bool

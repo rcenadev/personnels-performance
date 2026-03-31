@@ -12,6 +12,7 @@ use App\Models\FacultyPeerEvaluationFeedback;
 use App\Models\FacultyProfile;
 use App\Models\SelfEvaluationResult;
 use App\Models\Subject;
+use App\Models\SubjectAssignment;
 use App\Models\User;
 use App\Policies\EvaluationPolicy;
 use App\Services\EvaluationService;
@@ -26,7 +27,7 @@ class EvaluateController extends Controller
     /**
      * List evaluations available to the current user.
      */
-    public function index(): View
+    public function index(): View|RedirectResponse
     {
         $user = auth()->user();
 
@@ -36,6 +37,10 @@ class EvaluateController extends Controller
 
         if ($user->can('submit-self-evaluation') || $user->can('submit-peer-evaluation')) {
             return $this->facultyIndex();
+        }
+
+        if ($user->can('submit-student-evaluation')) {
+            return $this->studentIndex();
         }
 
         abort(403, 'You do not have permission to access evaluations.');
@@ -446,6 +451,77 @@ class EvaluateController extends Controller
     // Student Evaluation
     // -------------------------------------------------------------------------
 
+    private function studentIndex(): View
+    {
+        Gate::authorize('submit-student-evaluation');
+
+        $student = auth()->user();
+        $period  = EvaluationService::getOpenEvaluationPeriod();
+        $profile = $student->studentProfile;
+
+        if (!$profile) {
+            return view('evaluate.student-index', [
+                'subjectItems' => collect(),
+                'period'       => $period,
+                'student'      => $student,
+            ]);
+        }
+
+        $assignments = $profile->subjectAssignments()->with(['subject.department'])->get();
+
+        if ($assignments->isEmpty()) {
+            return view('evaluate.student-index', [
+                'subjectItems' => collect(),
+                'period'       => $period,
+                'student'      => $student,
+            ]);
+        }
+
+        $subjectIds = $assignments->pluck('subject_id')->unique()->values();
+
+        $facultyAssignmentsBySubject = SubjectAssignment::with('faculty.user')
+            ->whereIn('subject_id', $subjectIds)
+            ->get()
+            ->groupBy('subject_id');
+
+        $evaluatedKeys = collect();
+        if ($period) {
+            $evaluatedKeys = EvaluationFeedback::where('student_id', $student->id)
+                ->where('semester', $period->semester)
+                ->where('school_year', $period->school_year)
+                ->whereIn('subject_id', $subjectIds)
+                ->selectRaw('CONCAT(faculty_id, ":", subject_id) as lookup_key')
+                ->pluck('lookup_key')
+                ->flip();
+        }
+
+        $subjectItems = $assignments->map(function ($assignment) use ($facultyAssignmentsBySubject, $evaluatedKeys) {
+            $subject    = $assignment->subject;
+            $subjectFAs = $facultyAssignmentsBySubject->get($subject->id, collect());
+
+            $facultyList = $subjectFAs
+                ->filter(fn($fa) => $fa->faculty !== null)
+                ->map(function ($fa) use ($subject, $evaluatedKeys) {
+                    $facultyProfile = $fa->faculty;
+                    $lookupKey      = $facultyProfile->id . ':' . $subject->id;
+
+                    return [
+                        'faculty_profile' => $facultyProfile,
+                        'faculty_user'    => $facultyProfile->user,
+                        'has_evaluated'   => $evaluatedKeys->has($lookupKey),
+                    ];
+                })
+                ->values();
+
+            return [
+                'subject'      => $subject,
+                'faculty_list' => $facultyList,
+            ];
+        });
+
+        return view('evaluate.student-index', compact('subjectItems', 'period', 'student'));
+    }
+
     private function studentShow(int $facultyId, ?int $subjectId): View
     {
         abort_if(!$subjectId, 404, 'Subject ID is required.');
@@ -563,7 +639,7 @@ class EvaluateController extends Controller
             ]);
         });
 
-        return redirect()->route('dashboard')
+        return redirect()->route('evaluate.index')
             ->with('success', 'Evaluation submitted successfully. Thank you!');
     }
 }

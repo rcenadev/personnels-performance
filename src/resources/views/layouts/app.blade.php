@@ -139,7 +139,7 @@
                     </a>
                     @endcan
                     <div class="h-px bg-gray-200"></div>
-                    <form method="POST" action="{{ route('logout') }}" class="m-0">
+                    <form method="POST" action="{{ route('logout') }}" class="m-0" data-turbo="false">
                         @csrf
                         <button type="submit" class="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-red-500 transition hover:bg-red-50">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-red-500"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -235,6 +235,7 @@
                 else if (/update/i.test(t)) message = 'Updating...';
                 else if (/delete|remove|destroy/i.test(t)) message = 'Deleting...';
                 else if (/reset/i.test(t)) message = 'Resetting...';
+                else if (/logout|log\s*out|sign\s*out/i.test(t)) message = 'Signing out...';
                 else if (/sign|log/i.test(t)) message = 'Signing in...';
                 else if (t.length > 0 && t.length < 40) message = t + '...';
                 btn.classList.add('opacity-60', 'pointer-events-none');
@@ -251,6 +252,19 @@
         }
         document.addEventListener('turbo:load', hideOverlay);
         document.addEventListener('turbo:fetch-request-error', hideOverlay);
+
+        // Full page reload on server errors so users never see stale/cached content
+        document.addEventListener('turbo:frame-missing', function(e) { e.preventDefault(); window.location.href = e.detail.response.url || window.location.href; });
+        document.addEventListener('turbo:visit', function(e) {
+            if (e.detail && e.detail.action === 'restore') return;
+        });
+        document.addEventListener('turbo:before-render', function(e) {
+            var newBody = e.detail.newBody || (e.detail.newDocument && e.detail.newDocument.body);
+            if (!newBody || newBody.querySelector('[data-turbo-error]')) {
+                e.preventDefault();
+                window.location.reload();
+            }
+        });
     }
     window.addEventListener('pageshow', function() {
         var overlay = document.getElementById('formLoadingOverlay');
